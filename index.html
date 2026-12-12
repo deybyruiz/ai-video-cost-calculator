@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AI video cost calculator · Ruiz AI Research</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#14213b;background:#f3f6f9}main,header div{width:min(94%,1060px);margin:auto}header{background:#0b1732;color:white;padding:22px 0}header div,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header b{background:#62efca;color:#10213a;border-radius:9px;padding:4px 12px;font-size:21px}header small{margin-left:auto;color:#8ce8d2}main{padding:36px 0}h1{letter-spacing:-.04em;line-height:1.1;font-size:clamp(30px,5vw,46px);margin:0}p,footer{color:#4c6176}article{margin:24px 0;padding:22px;background:white;border:1px solid #dce3ea;border-radius:17px}label{display:inline-grid;font-weight:600;font-size:14px;gap:5px;margin:5px 12px 14px 0;max-width:100%}input,select,button,a{font:inherit;border-radius:8px;padding:9px 11px;border:1px solid #bccbd7;background:white;color:#14213b;max-width:100%}input[type=number]{width:125px}button,a{cursor:pointer;font-size:14px;font-weight:600}a{display:inline-block;text-decoration:none;margin:3px}button:hover,a:hover{background:#dff8f2}button.primary{background:#113456;color:white}button.primary:hover{background:#185780}nav{margin-top:15px}section{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}td,th{padding:9px 6px;border-bottom:1px solid #e1e9ed}th{color:#526677;font-size:13px}td input{width:100%;min-width:110px}td select{min-width:117px}td input[type=datetime-local]{width:216px}td input[type=number]{min-width:90px}output{display:block;margin-top:22px;white-space:pre-wrap;padding:20px;background:#0d2644;color:#eaf5ff;border-radius:14px;overflow-wrap:anywhere;line-height:1.8}output:first-line{font-weight:700;color:#66f2cc;font-size:19px}footer{font-size:14px;margin-top:20px}h2{font-size:18px;margin-top:0}#notice{color:#a5311b}textarea{width:100%;height:70px} @media(max-width:600px){article{padding:12px}main{padding:24px 0}header small{display:none}}@media print{nav,button,header{display:none}output{background:white;color:black}output:first-line{color:black}section{display:none}}
+</style>
+<header><div><b>R</b> Ruiz AI Research <small>RESEARCH TOOLS &nbsp; / &nbsp; 01</small></div></header>
+<main><h1>AI video cost calculator</h1><p>SUBAI video cost calculator</p><article><label>Usable clips<input id="clips" type="number" value="30" min="1"></label><label>Budget · USD<input id="budget" type="number" value="100" min="0"></label>
+<section><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></section>
+<nav><button id="add">+ Add row</button><button id="reset">Reset example</button><button class="primary" id="download">Export CSV ↓</button></nav>
+<p role="alert" id="notice"></p><output id="result" aria-live="polite"></output></article>
+<footer>Estimates assume constant retry rates, pay per attempt and no volume caps.</footer><footer>Local session only. Export before leaving. Refreshing clears edits.</footer></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const num=(v,min=0,whole=false)=>{let x=Number(v);if(!String(v).trim()||!Number.isFinite(x)||x<min||x>1e8||(whole&&!Number.isInteger(x)))throw Error('Check numeric fields and minimum values.');return x};
+const money=x=>'$'+x.toFixed(2);
+const safe=s=>'"'+String(s).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
+const columns=[['Provider'],['USD / attempt','number'],['Attempts / usable clip','number',1],['Fixed USD','number']];
+const sample=[['Studio A',0.40,3,0],['Studio B',0.55,2,0],['Studio C',0.90,1,0]];
+function calculate(rows){
+ let n=num($('clips').value,1,true),budget=num($('budget').value);
+ let records=rows.map(([name,c,a,f])=>{
+ if(!name)throw Error('Enter a provider name.');
+ c=num(c);a=num(a,1);f=num(f);
+ let attempts=Math.ceil(n*a),total=attempts*c+f;
+ let max=c===0?(budget>=f?'No variable cost':0):Math.floor(Math.floor((budget-f)/c+1e-9)/a+1e-9);
+ return [name,n,c,a,f,attempts,Number((total/n).toFixed(4)),Number(total.toFixed(2)),budget,typeof max==='number'?Math.max(0,max):max];
+ }).sort((a,b)=>a[7]-b[7]);
+ const best=records[0][7],winners=records.filter(r=>r[7]===best).map(r=>r[0]);
+ return ['Lowest total · '+winners.join(' / ')+' · '+money(best)+' for '+n+' clips'+(best>budget?' (over budget)':'')+'\n'+records.map(r=>r[0]+'   ·   '+r[5]+' attempts   ·   '+money(r[6])+'/clip   ·   '+money(r[7])+' total   ·   Budget capacity '+r[9]).join('\n'),['Provider','Clips','USD per attempt','Attempts per clip','Fixed USD','Total attempts','USD per usable clip','Total USD','Budget USD','Max clips'],records];
+}
+
+function add(data=[]){
+ let tr=$('rows').insertRow();
+ columns.forEach(([name,type,min],i)=>{
+ let f=document.createElement(Array.isArray(type)?'select':'input');
+ if(Array.isArray(type))type.forEach(v=>f.add(new Option(v,v)));else{f.type=type||'text';if(type==='number'){f.min=min||0;f.step='any'}}
+ f.setAttribute('aria-label',name);if(data[i]!=null)f.value=data[i];tr.insertCell().append(f);
+ });
+ let b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Remove row');b.onclick=()=>{tr.remove();refresh()};tr.insertCell().append(b);
+}
+let csv;
+function refresh(){
+ csv=null;$('notice').textContent='';$('result').textContent='';
+ try{
+ let values=[...$('rows').rows].map(t=>[...t.querySelectorAll('input,select')].map(f=>f.value.trim()));
+ if(!values.length)throw Error('Add a row to begin.');
+ let [display,headers,records]=calculate(values);
+ $('result').textContent=display;
+ csv=[headers,...records].map(row=>row.map(safe).join(',')).join('\r\n');
+ }catch(e){$('notice').textContent=e.message}
+ $('download').disabled=!csv;
+}
+function reset(){document.querySelectorAll('article > label input').forEach(f=>f.value=f.defaultValue);$('rows').replaceChildren();sample.forEach(add);refresh()}
+for(let [name] of [...columns,['']]){let th=document.createElement('th');th.textContent=name;$('head').append(th)}
+$('reset').onclick=()=>{if(confirm('Replace your edits with the example?'))reset()};
+$('add').onclick=()=>{add();refresh()};
+document.addEventListener('input',refresh);
+$('download').onclick=()=>{if(!csv)return;let u=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));let a=document.createElement('a');a.download='ai-video-cost-calculator.csv';a.href=u;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)};
+reset();
+</script></html>
